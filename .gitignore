@@ -101,3 +101,6 @@ src/test/resources/cookies.txt
 
 # Config file
 /local.properties
+
+# Agent instruction files
+AGENTS.md

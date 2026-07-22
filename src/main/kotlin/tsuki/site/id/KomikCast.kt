@@ -30,7 +30,7 @@ import java.util.EnumSet
 import java.util.Locale
 
 @MangaSourceParser("KOMIKCAST", "KomikCast", "id")
-internal class KomikCastParser(context: MangaLoaderContext) :
+internal class KomikCast(context: MangaLoaderContext) :
     PagedMangaParser(context, MangaParserSource.KOMIKCAST, 12),
     MangaParserAuthProvider {
 
