@@ -47,6 +47,45 @@ internal class BacaKomik(context: MangaLoaderContext) :
 
 	private val chapterDateFormat = SimpleDateFormat("MMM d, yyyy", Locale.US)
 
+	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
+		val query = filter.query?.trim().orEmpty()
+		if (query.isEmpty()) {
+			return super.getListPage(page, order, filter)
+		}
+		val url = "https://$domain/".toHttpUrl().newBuilder()
+			.addQueryParameter("s", query)
+			.build()
+		return parseMangaList(webClient.httpGet(url).parseHtml())
+	}
+
+	override suspend fun getDetails(manga: Manga): Manga {
+		val docs = webClient.httpGet(manga.url.toAbsoluteUrl(domain)).parseHtml()
+		val chapters = docs.select(selectChapter).mapChapters(reversed = true) { i, element ->
+			val a = element.selectFirst("a") ?: return@mapChapters null
+			val chapterUrl = a.attrAsRelativeUrl("href")
+			val chapterName = a.text()
+			val parsedNumber = Regex("""chapter\s+([0-9]+(?:\.[0-9]+)?)""", RegexOption.IGNORE_CASE)
+				.find(chapterName)
+				?.groupValues
+				?.getOrNull(1)
+				?.toFloatOrNull()
+
+			MangaChapter(
+				id = generateUid(chapterUrl),
+				title = chapterName,
+				url = chapterUrl,
+				number = parsedNumber ?: (i + 1f),
+				volume = 0,
+				scanlator = null,
+				uploadDate = parseChapterDate(element.selectFirst("span.chapterdate, span.dt, span.date, td:last-child")?.text()),
+				branch = null,
+				source = source,
+			)
+		}
+
+		return parseInfo(docs, manga, chapters)
+	}
+
 	override suspend fun fetchAvailableTags(): Set<MangaTag> {
 		val doc = webClient.httpGet("https://$domain$listUrl").parseHtml()
 		return doc.select("ul.dropdown-menu.c4 li input[name='genre[]']").mapNotNull { input ->
