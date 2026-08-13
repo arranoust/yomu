@@ -42,7 +42,7 @@ internal class Komiku(context: MangaLoaderContext) :
 
 	override val datePattern = "dd/MM/yyyy"
 	override val selectPage = "#Baca_Komik img"
-	override val listUrl = "/manga"
+	override val listUrl = "/manga/"
 	override val selectMangaList = "div.bge"
 	override val selectMangaListImg = "div.bgei img"
 	override val selectMangaListTitle = "div.kan h3"

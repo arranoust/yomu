@@ -83,20 +83,8 @@ internal abstract class NatsuParser(
 	override suspend fun isAuthorized(): Boolean = true
 	override suspend fun getUsername(): String? = null
 
-	private var nonce: String? = null
-
-	private suspend fun getNonce(): String {
-		if (nonce == null) {
-			val response = webClient.httpGet("https://${domain}/wp-admin/admin-ajax.php?type=search_form&action=get_nonce")
-			val html = response.parseHtml()
-			nonce = html.select("input[name=search_nonce]").attr("value")
-		}
-		return nonce!!
-	}
-
 	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
 		val formParts = mutableMapOf<String, String>()
-		formParts["nonce"] = getNonce()
 		formParts["inclusion"] = "OR"
 		formParts["genre"] = if (filter.tags.isNotEmpty()) {
 			JSONArray(filter.tags.map { it.key }).toString()
