@@ -43,14 +43,13 @@ internal class VoraToon(context: MangaLoaderContext) :
     }
 
     override val availableSortOrders: Set<SortOrder> = EnumSet.of(
-        SortOrder.POPULARITY,
-        SortOrder.POPULARITY_ASC,
+        SortOrder.UPDATED,
         SortOrder.NEWEST,
         SortOrder.NEWEST_ASC,
+        SortOrder.POPULARITY,
         SortOrder.RATING,
         SortOrder.RATING_ASC,
-        SortOrder.ALPHABETICAL,
-        SortOrder.ALPHABETICAL_DESC,
+        SortOrder.UPDATED_ASC,
     )
 
     override val filterCapabilities: MangaListFilterCapabilities
@@ -68,7 +67,6 @@ internal class VoraToon(context: MangaLoaderContext) :
         .build()
 
     override suspend fun getFilterOptions() = MangaListFilterOptions(
-        availableTags = fetchGenres(),
         availableStates = EnumSet.of(
             MangaState.ONGOING,
             MangaState.FINISHED,
@@ -89,14 +87,13 @@ internal class VoraToon(context: MangaLoaderContext) :
             addQueryParameter("page", page.toString())
 
             val (sortParam, orderParam) = when (order) {
-                SortOrder.POPULARITY -> "totalViews" to "desc"
-                SortOrder.POPULARITY_ASC -> "totalViews" to "asc"
+                SortOrder.UPDATED -> "latest" to "desc"
+                SortOrder.UPDATED_ASC -> "latest" to "asc"
                 SortOrder.NEWEST -> "latest" to "desc"
                 SortOrder.NEWEST_ASC -> "latest" to "asc"
+                SortOrder.POPULARITY -> "totalViews" to "desc"
                 SortOrder.RATING -> "rating" to "desc"
                 SortOrder.RATING_ASC -> "rating" to "asc"
-                SortOrder.ALPHABETICAL -> "title" to "asc"
-                SortOrder.ALPHABETICAL_DESC -> "title" to "desc"
                 else -> "latest" to "desc"
             }
             addQueryParameter("sort", sortParam)
@@ -138,12 +135,12 @@ internal class VoraToon(context: MangaLoaderContext) :
         val detailJson = webClient.httpGet("$apiUrl/series/$slug").parseJson()
         val data = detailJson.optJSONObject("data") ?: return manga
 
-        val title = data.optString("title").takeIf { it.isNotBlank() }
-        val nativeTitle = data.optString("nativeTitle").takeIf { it.isNotBlank() }
-        val description = data.optString("synopsis").takeIf { it.isNotBlank() }
-        val coverUrl = data.optString("coverImage").takeIf { it.isNotBlank() }
-        val author = data.optString("author").takeIf { it.isNotBlank() }
-        val status = data.optString("status").takeIf { it.isNotBlank() }
+        val title = data.optString("title").cleanOrNull()
+        val nativeTitle = data.optString("nativeTitle").cleanOrNull()
+        val description = data.optString("synopsis").cleanOrNull()
+        val coverUrl = data.optString("coverImage").cleanOrNull()
+        val author = data.optString("author").cleanOrNull()
+        val status = data.optString("status").cleanOrNull()
         val genres = data.optJSONArray("genres")?.let { parseGenres(it) } ?: emptySet()
 
         val chapters = fetchChapters(slug)
@@ -195,8 +192,8 @@ internal class VoraToon(context: MangaLoaderContext) :
             val item = data.getJSONObject(i)
             val chapterData = item.optJSONObject("data") ?: continue
             val index = chapterData.optDouble("index", 0.0).toFloat()
-            val chapterTitle = chapterData.optString("title").takeIf { it.isNotBlank() }
-            val createdAt = item.optString("createdAt").takeIf { it.isNotBlank() }
+            val chapterTitle = chapterData.optString("title").cleanOrNull()
+            val createdAt = item.optString("createdAt").cleanOrNull()
 
             val formattedIndex = chapterNumberFormat.format(index.toDouble())
             val chapterUrl = "/series/$slug/chapter/$formattedIndex"
@@ -228,13 +225,13 @@ internal class VoraToon(context: MangaLoaderContext) :
         for (i in 0 until data.length()) {
             val item = data.getJSONObject(i)
             val seriesData = item.optJSONObject("data") ?: continue
-            val slug = seriesData.optString("slug").takeIf { it.isNotBlank() } ?: continue
-            val title = seriesData.optString("title").takeIf { it.isNotBlank() } ?: continue
-            val nativeTitle = seriesData.optString("nativeTitle").takeIf { it.isNotBlank() }
-            val description = seriesData.optString("synopsis").takeIf { it.isNotBlank() }
-            val coverUrl = seriesData.optString("coverImage").takeIf { it.isNotBlank() }
-            val author = seriesData.optString("author").takeIf { it.isNotBlank() }
-            val status = seriesData.optString("status").takeIf { it.isNotBlank() }
+            val slug = seriesData.optString("slug").cleanOrNull() ?: continue
+            val title = seriesData.optString("title").cleanOrNull() ?: continue
+            val nativeTitle = seriesData.optString("nativeTitle").cleanOrNull()
+            val description = seriesData.optString("synopsis").cleanOrNull()
+            val coverUrl = seriesData.optString("coverImage").cleanOrNull()
+            val author = seriesData.optString("author").cleanOrNull()
+            val status = seriesData.optString("status").cleanOrNull()
             val genres = seriesData.optJSONArray("genres")?.let { parseGenres(it) } ?: emptySet()
 
             val mangaUrl = "/series/$slug"
@@ -263,7 +260,7 @@ internal class VoraToon(context: MangaLoaderContext) :
         val tags = HashSet<MangaTag>()
         for (i in 0 until genresArray.length()) {
             val genreData = genresArray.getJSONObject(i).optJSONObject("data") ?: continue
-            val name = genreData.optString("name").takeIf { it.isNotBlank() } ?: continue
+            val name = genreData.optString("name").cleanOrNull() ?: continue
             tags.add(
                 MangaTag(
                     title = name,
@@ -283,22 +280,15 @@ internal class VoraToon(context: MangaLoaderContext) :
         else -> null
     }
 
+    private fun String?.cleanOrNull(): String? =
+        this?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+
     private fun parseRating(value: Any?): Float {
         return when (value) {
             is Number -> value.toFloat()
             is String -> value.toFloatOrNull()
             else -> null
         }?.takeIf { it > 0 } ?: RATING_UNKNOWN
-    }
-
-    private suspend fun fetchGenres(): Set<MangaTag> {
-        return try {
-            val json = webClient.httpGet("$apiUrl/genres").parseJson()
-            val data = json.optJSONArray("data") ?: return emptySet()
-            parseGenres(data)
-        } catch (_: Exception) {
-            emptySet()
-        }
     }
 
     private fun parseDate(dateString: String?): Long {
